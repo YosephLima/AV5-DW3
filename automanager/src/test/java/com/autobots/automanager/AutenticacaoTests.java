@@ -13,22 +13,29 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.nio.charset.StandardCharsets;
+import java.security.Key;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.util.Base64;
 import java.util.Date;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.autobots.automanager.entidades.CredencialUsuarioSenha;
 import com.autobots.automanager.repositorios.RepositorioCredencialUsuarioSenha;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -42,8 +49,30 @@ class AutenticacaoTests {
 	private MockMvc mvc;
 	@Autowired
 	private RepositorioCredencialUsuarioSenha repositorioCredencial;
-	@Value("${jwt.secret}")
-	private String segredo;
+	@Autowired
+	private ObjectMapper mapeador;
+
+	// A aplicação sobe com uma chave privada conhecida pelo teste, o que também exercita a leitura
+	// da chave em PEM (JWT_CHAVE_PRIVADA). Com ela o teste assina tokens expirados ou de outro emissor
+	private static final KeyPair CHAVES = novasChaves();
+
+	@DynamicPropertySource
+	static void chavePrivada(DynamicPropertyRegistry propriedades) {
+		String pem = "-----BEGIN PRIVATE KEY-----\n"
+				+ Base64.getMimeEncoder().encodeToString(CHAVES.getPrivate().getEncoded())
+				+ "\n-----END PRIVATE KEY-----\n";
+		propriedades.add("jwt.chave-privada", () -> pem);
+	}
+
+	private static KeyPair novasChaves() {
+		try {
+			KeyPairGenerator gerador = KeyPairGenerator.getInstance("RSA");
+			gerador.initialize(2048);
+			return gerador.generateKeyPair();
+		} catch (Exception e) {
+			throw new IllegalStateException(e);
+		}
+	}
 
 	private ResultActions login(String nomeUsuario, String senha) throws Exception {
 		return mvc.perform(post("/login").contentType(MediaType.APPLICATION_JSON)
@@ -55,9 +84,13 @@ class AutenticacaoTests {
 				.getHeader(HttpHeaders.AUTHORIZATION);
 	}
 
-	private String jwtAssinado(String nomeUsuario, Date expiracao, String chave) {
-		return "Bearer " + Jwts.builder().setSubject(nomeUsuario).setExpiration(expiracao)
-				.signWith(Keys.hmacShaKeyFor(chave.getBytes(StandardCharsets.UTF_8)), SignatureAlgorithm.HS512).compact();
+	private static String jwt(String emissor, String nomeUsuario, Date expiracao, Key chave) {
+		return "Bearer " + Jwts.builder().setIssuer(emissor).setSubject(nomeUsuario).setExpiration(expiracao)
+				.signWith(chave, SignatureAlgorithm.RS256).compact();
+	}
+
+	private static Date daquiAUmMinuto() {
+		return new Date(System.currentTimeMillis() + 60000);
 	}
 
 	// ------------------------------------------------------------ login
@@ -121,16 +154,66 @@ class AutenticacaoTests {
 	}
 
 	@Test
-	void tokenAssinadoComOutroSegredoRecebe401() throws Exception {
-		String falso = jwtAssinado("admin", new Date(System.currentTimeMillis() + 60000),
-				"um-segredo-qualquer-que-nao-e-o-da-aplicacao-com-mais-de-sessenta-e-quatro-bytes");
+	void tokenAssinadoPeloTesteComAChaveDaAplicacaoEhAceito() throws Exception {
+		String token = jwt("automanager", "admin", daquiAUmMinuto(), CHAVES.getPrivate());
+		mvc.perform(get("/usuarios").header(HttpHeaders.AUTHORIZATION, token)).andExpect(status().isOk());
+	}
+
+	@Test
+	void tokenAssinadoComOutraChaveRecebe401() throws Exception {
+		String falso = jwt("automanager", "admin", daquiAUmMinuto(), novasChaves().getPrivate());
 		mvc.perform(get("/usuarios").header(HttpHeaders.AUTHORIZATION, falso)).andExpect(status().isUnauthorized());
 	}
 
 	@Test
 	void tokenExpiradoRecebe401() throws Exception {
-		String expirado = jwtAssinado("admin", new Date(System.currentTimeMillis() - 1000), segredo);
+		String expirado = jwt("automanager", "admin", new Date(System.currentTimeMillis() - 1000), CHAVES.getPrivate());
 		mvc.perform(get("/usuarios").header(HttpHeaders.AUTHORIZATION, expirado)).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void tokenDeOutroEmissorRecebe401() throws Exception {
+		String outro = jwt("outro-sistema", "admin", daquiAUmMinuto(), CHAVES.getPrivate());
+		mvc.perform(get("/usuarios").header(HttpHeaders.AUTHORIZATION, outro)).andExpect(status().isUnauthorized());
+	}
+
+	// Ataque clássico ao RS256: assinar com HMAC usando a chave pública (que é conhecida) como segredo
+	@Test
+	void tokenHs256AssinadoComAChavePublicaRecebe401() throws Exception {
+		String falso = "Bearer " + Jwts.builder().setIssuer("automanager").setSubject("admin")
+				.setExpiration(daquiAUmMinuto())
+				.signWith(Keys.hmacShaKeyFor(CHAVES.getPublic().getEncoded()), SignatureAlgorithm.HS256).compact();
+		mvc.perform(get("/usuarios").header(HttpHeaders.AUTHORIZATION, falso)).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void tokenTrazEmissorPerfisEOKidDaChavePublicada() throws Exception {
+		String token = token("diretor").substring("Bearer ".length());
+		String[] partes = token.split("\\.");
+		JsonNode cabecalho = mapeador.readTree(Base64.getUrlDecoder().decode(partes[0]));
+		JsonNode corpo = mapeador.readTree(Base64.getUrlDecoder().decode(partes[1]));
+		assertThat(cabecalho.path("alg").asText()).isEqualTo("RS256");
+		assertThat(corpo.path("iss").asText()).isEqualTo("automanager");
+		assertThat(corpo.path("sub").asText()).isEqualTo("diretor");
+		assertThat(corpo.path("perfis").get(0).asText()).isEqualTo("DIRETOR");
+
+		mvc.perform(get("/.well-known/jwks.json"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.keys", hasSize(1)))
+				.andExpect(jsonPath("$.keys[0].kty").value("RSA"))
+				.andExpect(jsonPath("$.keys[0].alg").value("RS256"))
+				.andExpect(jsonPath("$.keys[0].kid").value(cabecalho.path("kid").asText()))
+				// Só a parte pública: nada dos campos privados da JWK (d, p, q...)
+				.andExpect(jsonPath("$.keys[0].d").doesNotExist());
+	}
+
+	@Test
+	void perfilSemAcessoNaoVaiParaOToken() throws Exception {
+		mvc.perform(put("/usuarios/1").header(HttpHeaders.AUTHORIZATION, token("admin"))
+				.contentType(MediaType.APPLICATION_JSON).content("{\"perfis\":[\"VENDEDOR\",\"FORNECEDOR\"]}"))
+				.andExpect(status().isOk());
+		login("dompedrovendedor", "123456").andExpect(jsonPath("$.perfis", hasSize(1)))
+				.andExpect(jsonPath("$.perfis[0]").value("VENDEDOR"));
 	}
 
 	@Test
@@ -203,18 +286,20 @@ class AutenticacaoTests {
 				.andExpect(jsonPath("$._embedded.usuarios[0].id").value(3));
 	}
 
+	// O próprio cadastro e os clientes 3, 8 e 9 (a Tabela 1 não separa os clientes por loja)
 	@Test
 	void vendedorListaSoClientesEOProprioCadastro() throws Exception {
 		mvc.perform(get("/usuarios").header(HttpHeaders.AUTHORIZATION, token("dompedrovendedor")))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$._embedded.usuarios", hasSize(2)));
+				.andExpect(jsonPath("$._embedded.usuarios", hasSize(4)))
+				.andExpect(content().string(not(containsString("Diretoria"))));
 	}
 
 	@Test
 	void vendedorListaSoAsVendasQueFez() throws Exception {
 		mvc.perform(post("/empresas/1/vendas").header(HttpHeaders.AUTHORIZATION, token("gerente"))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"identificacao\":\"VENDA-DO-GERENTE\",\"clienteId\":3,\"funcionarioId\":5,\"servicoIds\":[1]}"))
+				.content("{\"identificacao\":\"VENDA-DO-GERENTE\",\"clienteId\":3,\"funcionarioId\":5,\"itens\":[{\"servicoId\":1}]}"))
 				.andExpect(status().isCreated());
 
 		mvc.perform(get("/vendas").header(HttpHeaders.AUTHORIZATION, token("dompedrovendedor")))
@@ -230,7 +315,7 @@ class AutenticacaoTests {
 	void vendedorSemFuncionarioNaVendaRecebe400() throws Exception {
 		mvc.perform(post("/empresas/1/vendas").header(HttpHeaders.AUTHORIZATION, token("dompedrovendedor"))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"identificacao\":\"SEM-FUNC\",\"clienteId\":3,\"servicoIds\":[1]}"))
+				.content("{\"identificacao\":\"SEM-FUNC\",\"clienteId\":3,\"itens\":[{\"servicoId\":1}]}"))
 				.andExpect(status().isBadRequest());
 	}
 
@@ -238,7 +323,7 @@ class AutenticacaoTests {
 	void funcionarioDaVendaPrecisaDePerfilDeFuncionario() throws Exception {
 		mvc.perform(post("/empresas/1/vendas").header(HttpHeaders.AUTHORIZATION, token("gerente"))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"identificacao\":\"FUNC-CLIENTE\",\"clienteId\":3,\"funcionarioId\":3,\"servicoIds\":[1]}"))
+				.content("{\"identificacao\":\"FUNC-CLIENTE\",\"clienteId\":3,\"funcionarioId\":3,\"itens\":[{\"servicoId\":1}]}"))
 				.andExpect(status().isBadRequest());
 	}
 }

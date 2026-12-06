@@ -1,0 +1,1165 @@
+{
+  "info": {
+    "name": "AutoBots Automanager e microsserviços",
+    "description": "Requisições prontas para o automanager e os 5 microsserviços, sobre os dados do seed. Rode as pastas em ordem: o login guarda os tokens nas variáveis da coleção, e as demais requisições usam esses tokens. As pastas 3 e 4 cadastram dados: numa segunda execução, os cadastros respondem 409 (documento e identificação da venda repetidos). Para recomeçar do seed: docker compose down -v e docker compose up.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{tokenDiretor}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "automanager",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "clientes",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "funcionarios",
+      "value": "http://localhost:8082"
+    },
+    {
+      "key": "catalogo",
+      "value": "http://localhost:8083"
+    },
+    {
+      "key": "vendas",
+      "value": "http://localhost:8084"
+    },
+    {
+      "key": "veiculos",
+      "value": "http://localhost:8085"
+    },
+    {
+      "key": "tokenDiretor",
+      "value": ""
+    },
+    {
+      "key": "tokenAdmin",
+      "value": ""
+    },
+    {
+      "key": "tokenGerente",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Login",
+      "description": "Cada login guarda o token numa variável da coleção.",
+      "item": [
+        {
+          "name": "Login como diretor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"tokenDiretor\", pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{automanager}}/login",
+              "host": [
+                "{{automanager}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"nomeUsuario\": \"diretor\", \"senha\": \"123456\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login como administrador",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"tokenAdmin\", pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{automanager}}/login",
+              "host": [
+                "{{automanager}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"nomeUsuario\": \"admin\", \"senha\": \"123456\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login como gerente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"tokenGerente\", pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{automanager}}/login",
+              "host": [
+                "{{automanager}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"nomeUsuario\": \"gerente\", \"senha\": \"123456\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "auth": {
+        "type": "noauth"
+      }
+    },
+    {
+      "name": "2. APIs dos microsserviços",
+      "description": "As cinco APIs, com o token do diretor, sobre a loja Volkswagen (empresa 2).",
+      "item": [
+        {
+          "name": "Clientes da loja",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"traz Mariana Costa\", () => pm.expect(pm.response.text()).to.include(\"Mariana Costa\"));",
+                  "pm.test(\"traz Rafael Souza\", () => pm.expect(pm.response.text()).to.include(\"Rafael Souza\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{clientes}}/empresas/2/clientes",
+              "host": [
+                "{{clientes}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "clientes"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Um cliente, com os veículos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"traz polo\", () => pm.expect(pm.response.text()).to.include(\"polo\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{clientes}}/empresas/2/clientes/8",
+              "host": [
+                "{{clientes}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "clientes",
+                "8"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Funcionários da loja",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"traz Lucas Andrade\", () => pm.expect(pm.response.text()).to.include(\"Lucas Andrade\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{funcionarios}}/empresas/2/funcionarios",
+              "host": [
+                "{{funcionarios}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "funcionarios"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Só os gerentes da loja Toyota",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{funcionarios}}/empresas/1/funcionarios?perfil=GERENTE",
+              "host": [
+                "{{funcionarios}}"
+              ],
+              "path": [
+                "empresas",
+                "1",
+                "funcionarios"
+              ],
+              "query": [
+                {
+                  "key": "perfil",
+                  "value": "GERENTE"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Um funcionário",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{funcionarios}}/empresas/2/funcionarios/7",
+              "host": [
+                "{{funcionarios}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "funcionarios",
+                "7"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Catálogo disponível para venda",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"traz Pastilha de freio dianteira\", () => pm.expect(pm.response.text()).to.include(\"Pastilha de freio dianteira\"));",
+                  "pm.test(\"traz Troca de óleo\", () => pm.expect(pm.response.text()).to.include(\"Troca de óleo\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{catalogo}}/empresas/2/catalogo",
+              "host": [
+                "{{catalogo}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "catalogo"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Vendas de todo o período",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{vendas}}/empresas/2/vendas",
+              "host": [
+                "{{vendas}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "vendas"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Vendas de novembro de 2026",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"traz \\\"quantidadeVendas\\\":2\", () => pm.expect(pm.response.text()).to.include(\"\\\"quantidadeVendas\\\":2\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{vendas}}/empresas/2/vendas?inicio=2026-11-01&fim=2026-11-30",
+              "host": [
+                "{{vendas}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "vendas"
+              ],
+              "query": [
+                {
+                  "key": "inicio",
+                  "value": "2026-11-01"
+                },
+                {
+                  "key": "fim",
+                  "value": "2026-11-30"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Veículos atendidos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"traz t-cross\", () => pm.expect(pm.response.text()).to.include(\"t-cross\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{veiculos}}/empresas/2/veiculos",
+              "host": [
+                "{{veiculos}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "veiculos"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Veículos atendidos em outubro de 2026",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"traz polo\", () => pm.expect(pm.response.text()).to.include(\"polo\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{veiculos}}/empresas/2/veiculos?inicio=2026-10-01&fim=2026-10-31",
+              "host": [
+                "{{veiculos}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "veiculos"
+              ],
+              "query": [
+                {
+                  "key": "inicio",
+                  "value": "2026-10-01"
+                },
+                {
+                  "key": "fim",
+                  "value": "2026-10-31"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Um veículo atendido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"traz \\\"atendimentos\\\":2\", () => pm.expect(pm.response.text()).to.include(\"\\\"atendimentos\\\":2\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{veiculos}}/empresas/2/veiculos/2",
+              "host": [
+                "{{veiculos}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "veiculos",
+                "2"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Cadastros no automanager",
+      "description": "Com o token do administrador: o diretor só lê.",
+      "item": [
+        {
+          "name": "Chave pública dos tokens (JWKS)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"traz RS256\", () => pm.expect(pm.response.text()).to.include(\"RS256\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{automanager}}/.well-known/jwks.json",
+              "host": [
+                "{{automanager}}"
+              ],
+              "path": [
+                ".well-known",
+                "jwks.json"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Cadastrar cliente na loja",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{automanager}}/empresas/2/usuarios",
+              "host": [
+                "{{automanager}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "usuarios"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Paulo Mendes\",\n  \"perfis\": [\"CLIENTE\"],\n  \"documentos\": [{ \"tipo\": \"CPF\", \"numero\": \"70080090011\", \"dataEmissao\": \"2018-04-02\" }],\n  \"telefones\": [{ \"ddd\": \"011\", \"numero\": \"977665544\" }],\n  \"emails\": [{ \"endereco\": \"paulo@email.com\" }],\n  \"endereco\": {\n    \"estado\": \"São Paulo\",\n    \"cidade\": \"São Bernardo do Campo\",\n    \"bairro\": \"Centro\",\n    \"rua\": \"Rua Marechal Deodoro\",\n    \"numero\": \"1200\",\n    \"codigoPostal\": \"09710-000\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Cadastrar mercadoria na loja",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{automanager}}/empresas/2/mercadorias",
+              "host": [
+                "{{automanager}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "mercadorias"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Filtro de ar do motor\",\n  \"descricao\": \"Filtro de ar para motores 1.0 e 1.4 TSI\",\n  \"valor\": 75.0,\n  \"quantidade\": 20,\n  \"fabricacao\": \"2026-08-01\",\n  \"validade\": \"2031-08-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Registrar venda para a amarok",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{automanager}}/empresas/2/vendas",
+              "host": [
+                "{{automanager}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "vendas"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identificacao\": \"VW-2026-0004\",\n  \"clienteId\": 9,\n  \"funcionarioId\": 7,\n  \"veiculoId\": 4,\n  \"itens\": [\n    { \"servicoId\": 4 },\n    { \"mercadoriaId\": 2, \"quantidade\": 1 }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Primeira passagem da amarok pela loja. Retira uma pastilha do estoque."
+          }
+        },
+        {
+          "name": "Venda de mercadoria sem estoque (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{automanager}}/empresas/2/vendas",
+              "host": [
+                "{{automanager}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "vendas"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identificacao\": \"VW-2026-0005\",\n  \"clienteId\": 8,\n  \"funcionarioId\": 7,\n  \"veiculoId\": 2,\n  \"itens\": [{ \"mercadoriaId\": 4, \"quantidade\": 1 }]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{tokenAdmin}}",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "4. Os cadastros nas APIs",
+      "description": "As APIs refletem na hora o que mudou no automanager.",
+      "item": [
+        {
+          "name": "O novo cliente aparece",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"traz Paulo Mendes\", () => pm.expect(pm.response.text()).to.include(\"Paulo Mendes\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{clientes}}/empresas/2/clientes",
+              "host": [
+                "{{clientes}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "clientes"
+              ]
+            }
+          }
+        },
+        {
+          "name": "A nova mercadoria entra no catálogo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"traz Filtro de ar do motor\", () => pm.expect(pm.response.text()).to.include(\"Filtro de ar do motor\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{catalogo}}/empresas/2/catalogo",
+              "host": [
+                "{{catalogo}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "catalogo"
+              ]
+            }
+          }
+        },
+        {
+          "name": "A amarok passou a ser um veículo atendido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"traz \\\"atendimentos\\\":1\", () => pm.expect(pm.response.text()).to.include(\"\\\"atendimentos\\\":1\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{veiculos}}/empresas/2/veiculos/4",
+              "host": [
+                "{{veiculos}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "veiculos",
+                "4"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Erros",
+      "description": "Respostas de erro das APIs.",
+      "item": [
+        {
+          "name": "Sem token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{clientes}}/empresas/2/clientes",
+              "host": [
+                "{{clientes}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "clientes"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Token inválido (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{clientes}}/empresas/2/clientes",
+              "host": [
+                "{{clientes}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "clientes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "token-invalido",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Gerente nas APIs (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{clientes}}/empresas/2/clientes",
+              "host": [
+                "{{clientes}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "clientes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenGerente}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Diretor tentando alterar o catálogo (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{automanager}}/mercadorias/2",
+              "host": [
+                "{{automanager}}"
+              ],
+              "path": [
+                "mercadorias",
+                "2"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"valor\": 1 }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Período com início depois do fim (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{vendas}}/empresas/2/vendas?inicio=2026-12-01&fim=2026-11-01",
+              "host": [
+                "{{vendas}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "vendas"
+              ],
+              "query": [
+                {
+                  "key": "inicio",
+                  "value": "2026-12-01"
+                },
+                {
+                  "key": "fim",
+                  "value": "2026-11-01"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Data fora do formato aaaa-mm-dd (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{vendas}}/empresas/2/vendas?inicio=01-11-2026",
+              "host": [
+                "{{vendas}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "vendas"
+              ],
+              "query": [
+                {
+                  "key": "inicio",
+                  "value": "01-11-2026"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Loja inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{clientes}}/empresas/99/clientes",
+              "host": [
+                "{{clientes}}"
+              ],
+              "path": [
+                "empresas",
+                "99",
+                "clientes"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Veículo que a loja nunca atendeu (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{veiculos}}/empresas/2/veiculos/1",
+              "host": [
+                "{{veiculos}}"
+              ],
+              "path": [
+                "empresas",
+                "2",
+                "veiculos",
+                "1"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -11,10 +11,14 @@ RUN ./mvnw -B -ntp package -DskipTests
 # Estágio 2: imagem final só com o JRE e o .jar, sem código-fonte nem Maven
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
-RUN addgroup -S automanager && adduser -S automanager -G automanager
+RUN addgroup -S automanager && adduser -S automanager -G automanager \
+    && mkdir /app/chaves && chown automanager:automanager /app/chaves
 COPY --from=compilacao --chown=automanager:automanager /compilacao/target/automanager-*.jar app.jar
 USER automanager
 EXPOSE 8080
-# JWT_SECRET deve ser passado na execução (docker run -e JWT_SECRET=...). Sem ele, vale o segredo de
-# desenvolvimento do application.properties
+# O JWT é assinado com RS256 e a chave pública fica em /.well-known/jwks.json para os microsserviços.
+# Para a chave sobreviver a reinícios, use JWT_ARQUIVO_CHAVE=/app/chaves/jwt.pem com um volume em
+# /app/chaves (criada na primeira inicialização) ou passe o PEM em JWT_CHAVE_PRIVADA. Sem nenhuma das
+# duas, cada início gera um par de chaves novo. Banco: H2 em memória, ou PostgreSQL com
+# SPRING_PROFILES_ACTIVE=postgres e as variáveis DB_HOST, DB_PORT, DB_NAME, DB_USER e DB_PASSWORD
 ENTRYPOINT ["java", "-jar", "app.jar"]

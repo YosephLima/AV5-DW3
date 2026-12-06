@@ -1,0 +1,97 @@
+# Sobe o PostgreSQL, o automanager e os 5 microsserviços:
+#   docker compose up --build
+# Os dados e a chave que assina os tokens ficam em volumes, então sobrevivem a "docker compose down".
+# Para voltar ao seed do zero (como os roteiros de testes/ esperam): docker compose down -v
+# Os serviços se falam pelos nomes do compose (banco, automanager, vendas). Os links HAL das respostas
+# usam localhost com as portas publicadas aqui, que é por onde quem consome as APIs chega até elas.
+
+x-microsservico: &microsservico
+  environment:
+    AUTOMANAGER_URL: http://automanager:8080
+  depends_on:
+    automanager:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  banco:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: automanager
+      POSTGRES_USER: automanager
+      # Senha de desenvolvimento; troque com DB_PASSWORD no ambiente ou num arquivo .env
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-automanager}
+    volumes:
+      - dados:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "automanager", "-d", "automanager"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  automanager:
+    build: automanager
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      DB_HOST: banco
+      DB_PASSWORD: ${DB_PASSWORD:-automanager}
+      # Criada na primeira inicialização e guardada no volume: os tokens valem depois de reiniciar
+      JWT_ARQUIVO_CHAVE: /app/chaves/jwt.pem
+    volumes:
+      - chaves:/app/chaves
+    depends_on:
+      banco:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/.well-known/jwks.json"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+
+  clientes:
+    <<: *microsservico
+    build: { context: microsservicos, args: { MODULO: clientes } }
+    ports:
+      - "8081:8081"
+
+  funcionarios:
+    <<: *microsservico
+    build: { context: microsservicos, args: { MODULO: funcionarios } }
+    ports:
+      - "8082:8082"
+
+  catalogo:
+    <<: *microsservico
+    build: { context: microsservicos, args: { MODULO: catalogo } }
+    ports:
+      - "8083:8083"
+
+  vendas:
+    <<: *microsservico
+    build: { context: microsservicos, args: { MODULO: vendas } }
+    ports:
+      - "8084:8084"
+
+  # Veículos consome o microsserviço de vendas, repassando o token de quem chamou
+  veiculos:
+    <<: *microsservico
+    build: { context: microsservicos, args: { MODULO: veiculos } }
+    environment:
+      AUTOMANAGER_URL: http://automanager:8080
+      VENDAS_URL: http://vendas:8084
+    depends_on:
+      automanager:
+        condition: service_healthy
+      vendas:
+        condition: service_started
+    ports:
+      - "8085:8085"
+
+volumes:
+  dados:
+  chaves:

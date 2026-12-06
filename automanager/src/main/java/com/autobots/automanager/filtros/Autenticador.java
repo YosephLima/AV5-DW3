@@ -6,7 +6,9 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import javax.servlet.FilterChain;
 import javax.servlet.ServletException;
@@ -26,6 +28,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import com.autobots.automanager.adaptadores.UserDetailsImpl;
 import com.autobots.automanager.adaptadores.UserDetailsServiceImpl;
 import com.autobots.automanager.controles.UsuarioControle;
+import com.autobots.automanager.enumeracoes.PerfilUsuario;
 import com.autobots.automanager.jwt.ProvedorJwt;
 import com.autobots.automanager.modelos.DadosLogin;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -68,14 +71,16 @@ public class Autenticador extends UsernamePasswordAuthenticationFilter {
 	protected void successfulAuthentication(HttpServletRequest request, HttpServletResponse response,
 			FilterChain chain, Authentication autenticacao) throws IOException, ServletException {
 		UserDetailsImpl usuario = (UserDetailsImpl) autenticacao.getPrincipal();
-		String jwt = provedorJwt.proverJwt(usuario.getUsername());
+		List<String> perfis = usuario.getPerfis().stream().filter(PerfilUsuario::daAcesso).map(Enum::name)
+				.collect(Collectors.toList());
+		String jwt = provedorJwt.proverJwt(usuario.getUsername(), perfis);
 		servico.registrarAcesso(usuario.getUsername());
 
 		Map<String, Object> corpo = new LinkedHashMap<>();
 		corpo.put("tipo", "Bearer");
 		corpo.put("token", jwt);
 		corpo.put("expiracao", provedorJwt.obterExpiracao(jwt));
-		corpo.put("perfis", usuario.getPerfis());
+		corpo.put("perfis", perfis);
 		String href = linkTo(methodOn(UsuarioControle.class).obterUsuario(usuario.getId())).toUri().toString();
 		corpo.put("_links", Map.of("usuario", Map.of("href", href)));
 

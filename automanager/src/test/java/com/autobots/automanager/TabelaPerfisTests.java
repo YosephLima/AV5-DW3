@@ -22,7 +22,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Tabela 1 da ATVIV aplicada às rotas: cada caso faz login com um perfil do seed, chama uma rota
+ * Tabela 1 da ATVIV, mais o perfil DIRETOR da ATVV, aplicada às rotas: cada caso faz login com um perfil do seed, chama uma rota
  * e confere o status. Cada caso roda numa transação desfeita no fim, então todos partem do seed:
  *
  * <pre>
@@ -31,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
  * credenciais e emails seguem a mesma ordem (credencial 3 e email 3 são do cliente)
  * vendas 1 e 2: cliente 3, funcionário 1, veículo 1 (do cliente)
  * catálogo da empresa 1: mercadoria 1; serviços 1, 2 e 3
+ * usuário 6: diretor (diretor), sem empresa
+ * empresa 2 (VW): usuários 7 a 9, veículos 2 a 4, mercadorias 2 a 4, serviços 4 e 5, vendas 3 a 5
  * </pre>
  */
 @SpringBootTest
@@ -41,6 +43,7 @@ class TabelaPerfisTests {
 	private static final String GERENTE = "gerente";
 	private static final String VENDEDOR = "dompedrovendedor";
 	private static final String CLIENTE = "dompedrocliente";
+	private static final String DIRETOR = "diretor";
 
 	@Autowired
 	private MockMvc mvc;
@@ -65,8 +68,8 @@ class TabelaPerfisTests {
 		return "{\"nome\":\"Novo\",\"perfis\":[" + perfis + "]}";
 	}
 
-	private static final String VENDA_DO_VENDEDOR = "{\"identificacao\":\"T-1\",\"clienteId\":3,\"funcionarioId\":1,\"servicoIds\":[1]}";
-	private static final String VENDA_DO_GERENTE = "{\"identificacao\":\"T-2\",\"clienteId\":3,\"funcionarioId\":5,\"servicoIds\":[1]}";
+	private static final String VENDA_DO_VENDEDOR = "{\"identificacao\":\"T-1\",\"clienteId\":3,\"funcionarioId\":1,\"itens\":[{\"servicoId\":1}]}";
+	private static final String VENDA_DO_GERENTE = "{\"identificacao\":\"T-2\",\"clienteId\":3,\"funcionarioId\":5,\"itens\":[{\"servicoId\":1}]}";
 	private static final String SERVICO = "{\"nome\":\"Lavagem\",\"valor\":40}";
 	private static final String TELEFONE = "{\"ddd\":\"12\",\"numero\":\"99999\"}";
 	private static final String NOME_SOCIAL = "{\"nomeSocial\":\"Outro nome\"}";
@@ -83,6 +86,8 @@ class TabelaPerfisTests {
 				caso(ADMIN, "PUT", "/empresas/1", "{\"nomeFantasia\":\"Outra\"}", 200),
 				caso(ADMIN, "GET", "/credenciais", null, 200),
 				caso(ADMIN, "GET", "/usuarios/99", null, 404),
+				caso(ADMIN, "POST", "/empresas/1/usuarios", usuario("\"DIRETOR\""), 201),
+				caso(ADMIN, "PUT", "/usuarios/6", NOME_SOCIAL, 200),
 
 				// Gerente: usuários gerente, vendedor e cliente; serviços, mercadorias e vendas
 				caso(GERENTE, "GET", "/usuarios/5", null, 200),
@@ -94,6 +99,8 @@ class TabelaPerfisTests {
 				caso(GERENTE, "POST", "/empresas/1/usuarios", usuario("\"VENDEDOR\",\"CLIENTE\""), 201),
 				caso(GERENTE, "POST", "/empresas/1/usuarios", usuario("\"ADMINISTRADOR\""), 403),
 				caso(GERENTE, "POST", "/empresas/1/usuarios", usuario("\"FORNECEDOR\""), 403),
+				caso(GERENTE, "POST", "/empresas/1/usuarios", usuario("\"DIRETOR\""), 403),
+				caso(GERENTE, "GET", "/usuarios/6", null, 403),
 				caso(GERENTE, "PUT", "/usuarios/1", NOME_SOCIAL, 200),
 				caso(GERENTE, "PUT", "/usuarios/1", "{\"perfis\":[\"ADMINISTRADOR\"]}", 403),
 				caso(GERENTE, "PUT", "/usuarios/4", NOME_SOCIAL, 403),
@@ -107,7 +114,7 @@ class TabelaPerfisTests {
 				caso(GERENTE, "PUT", "/servicos/1", "{\"valor\":60}", 200),
 				caso(GERENTE, "PUT", "/mercadorias/1", "{\"valor\":310}", 200),
 				caso(GERENTE, "POST", "/empresas/1/vendas", VENDA_DO_GERENTE, 201),
-				caso(GERENTE, "PUT", "/vendas/1", "{\"servicoIds\":[1]}", 200),
+				caso(GERENTE, "PUT", "/vendas/1", "{\"itens\":[{\"servicoId\":1}]}", 200),
 				caso(GERENTE, "DELETE", "/vendas/1", null, 204),
 				caso(GERENTE, "GET", "/vendas/99", null, 404),
 				caso(GERENTE, "GET", "/empresas/1", null, 200),
@@ -139,7 +146,7 @@ class TabelaPerfisTests {
 				caso(VENDEDOR, "POST", "/empresas/1/vendas", VENDA_DO_VENDEDOR, 201),
 				caso(VENDEDOR, "POST", "/empresas/1/vendas", VENDA_DO_GERENTE, 403),
 				caso(VENDEDOR, "GET", "/vendas/1", null, 200),
-				caso(VENDEDOR, "PUT", "/vendas/1", "{\"servicoIds\":[1]}", 403),
+				caso(VENDEDOR, "PUT", "/vendas/1", "{\"itens\":[{\"servicoId\":1}]}", 403),
 				caso(VENDEDOR, "DELETE", "/vendas/1", null, 403),
 				caso(VENDEDOR, "GET", "/empresas/1", null, 200),
 				caso(VENDEDOR, "GET", "/credenciais", null, 403),
@@ -162,10 +169,37 @@ class TabelaPerfisTests {
 				caso(CLIENTE, "GET", "/mercadorias", null, 403),
 				caso(CLIENTE, "GET", "/empresas/1", null, 403),
 				caso(CLIENTE, "POST", "/empresas/1/vendas", VENDA_DO_VENDEDOR, 403),
-				caso(CLIENTE, "PUT", "/vendas/1", "{\"servicoIds\":[1]}", 403),
+				caso(CLIENTE, "PUT", "/vendas/1", "{\"itens\":[{\"servicoId\":1}]}", 403),
 				// Id inexistente: quem não enxergaria o registro recebe 403, sem saber se ele existe
 				caso(CLIENTE, "GET", "/vendas/99", null, 403),
-				caso(CLIENTE, "GET", "/usuarios/99", null, 403));
+				caso(CLIENTE, "GET", "/usuarios/99", null, 403),
+
+				// Diretor (ATVV): lê tudo o que os microsserviços consultam, de todas as lojas, e não altera nada
+				caso(DIRETOR, "GET", "/empresas", null, 200),
+				caso(DIRETOR, "GET", "/empresas/2", null, 200),
+				caso(DIRETOR, "GET", "/empresas/1/usuarios", null, 200),
+				caso(DIRETOR, "GET", "/empresas/2/mercadorias", null, 200),
+				caso(DIRETOR, "GET", "/empresas/2/servicos", null, 200),
+				caso(DIRETOR, "GET", "/empresas/2/vendas", null, 200),
+				caso(DIRETOR, "GET", "/usuarios/3", null, 200),
+				caso(DIRETOR, "GET", "/usuarios/4", null, 200),
+				caso(DIRETOR, "GET", "/usuarios/8/veiculos", null, 200),
+				caso(DIRETOR, "GET", "/usuarios/99", null, 404),
+				caso(DIRETOR, "GET", "/veiculos/4", null, 200),
+				caso(DIRETOR, "GET", "/mercadorias/2", null, 200),
+				caso(DIRETOR, "GET", "/vendas/3", null, 200),
+				caso(DIRETOR, "GET", "/vendas/99", null, 404),
+				caso(DIRETOR, "GET", "/telefones/1", null, 200),
+				caso(DIRETOR, "GET", "/credenciais", null, 403),
+				caso(DIRETOR, "POST", "/empresas", "{\"razaoSocial\":\"Nova\"}", 403),
+				caso(DIRETOR, "PUT", "/empresas/1", "{\"nomeFantasia\":\"Outra\"}", 403),
+				caso(DIRETOR, "POST", "/empresas/1/usuarios", usuario("\"CLIENTE\""), 403),
+				caso(DIRETOR, "PUT", "/usuarios/3", NOME_SOCIAL, 403),
+				caso(DIRETOR, "POST", "/usuarios/3/telefones", TELEFONE, 403),
+				caso(DIRETOR, "POST", "/empresas/1/servicos", SERVICO, 403),
+				caso(DIRETOR, "PUT", "/mercadorias/1", "{\"valor\":1}", 403),
+				caso(DIRETOR, "POST", "/empresas/1/vendas", VENDA_DO_VENDEDOR, 403),
+				caso(DIRETOR, "DELETE", "/vendas/1", null, 403));
 	}
 
 	@ParameterizedTest(name = "{0} {1} {2} -> {4}")

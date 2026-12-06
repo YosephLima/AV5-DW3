@@ -82,7 +82,7 @@ public class UsuarioControle {
 		return new ResponseEntity<>(colecao, HttpStatus.OK);
 	}
 
-	@PreAuthorize(Perfis.FUNCIONARIOS)
+	@PreAuthorize(Perfis.FUNCIONARIOS_DIRETOR)
 	@GetMapping("/empresas/{empresaId}/usuarios")
 	public ResponseEntity<CollectionModel<Usuario>> obterUsuariosDaEmpresa(@PathVariable long empresaId) {
 		Empresa empresa = buscarEmpresa(empresaId);

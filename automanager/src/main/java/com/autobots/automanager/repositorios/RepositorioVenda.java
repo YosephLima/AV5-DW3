@@ -11,9 +11,9 @@ public interface RepositorioVenda extends JpaRepository<Venda, Long> {
 
 	boolean existsByClienteIdOrFuncionarioId(Long clienteId, Long funcionarioId);
 
-	boolean existsByMercadoriasId(Long id);
+	boolean existsByItensMercadoriaId(Long id);
 
-	boolean existsByServicosId(Long id);
+	boolean existsByItensServicoId(Long id);
 
 	boolean existsByVeiculoId(Long id);
 }

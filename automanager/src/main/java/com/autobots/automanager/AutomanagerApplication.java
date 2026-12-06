@@ -1,6 +1,8 @@
 package com.autobots.automanager;
 
+import java.time.LocalDate;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,11 +11,13 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import com.autobots.automanager.controles.VendaControle;
 import com.autobots.automanager.entidades.CredencialUsuarioSenha;
 import com.autobots.automanager.entidades.Documento;
 import com.autobots.automanager.entidades.Email;
 import com.autobots.automanager.entidades.Empresa;
 import com.autobots.automanager.entidades.Endereco;
+import com.autobots.automanager.entidades.ItemVenda;
 import com.autobots.automanager.entidades.Mercadoria;
 import com.autobots.automanager.entidades.Servico;
 import com.autobots.automanager.entidades.Telefone;
@@ -24,12 +28,15 @@ import com.autobots.automanager.enumeracoes.PerfilUsuario;
 import com.autobots.automanager.enumeracoes.TipoDocumento;
 import com.autobots.automanager.enumeracoes.TipoVeiculo;
 import com.autobots.automanager.repositorios.RepositorioEmpresa;
+import com.autobots.automanager.repositorios.RepositorioUsuario;
 
 @SpringBootApplication
 public class AutomanagerApplication implements CommandLineRunner {
 
 	@Autowired
 	private RepositorioEmpresa repositorioEmpresa;
+	@Autowired
+	private RepositorioUsuario repositorioUsuario;
 	@Autowired
 	private PasswordEncoder codificador;
 
@@ -41,6 +48,10 @@ public class AutomanagerApplication implements CommandLineRunner {
 
 	@Override
 	public void run(String... args) throws Exception {
+		// Num banco persistente (perfil postgres) o seed roda só na primeira inicialização
+		if (repositorioEmpresa.count() > 0) {
+			return;
+		}
 
 		Empresa empresa = new Empresa();
 		empresa.setRazaoSocial("Car service toyota ltda");
@@ -149,8 +160,9 @@ public class AutomanagerApplication implements CommandLineRunner {
 		rodaLigaLeve.setCadastro(new Date());
 		rodaLigaLeve.setFabricacao(new Date());
 		rodaLigaLeve.setNome("Roda de liga leve modelo toyota etios");
-		rodaLigaLeve.setValidade(new Date());
-		rodaLigaLeve.setQuantidade(30L);
+		rodaLigaLeve.setValidade(dia("2030-12-31", 0, 0));
+		// 30 no estoque, menos uma roda em cada venda abaixo
+		rodaLigaLeve.setQuantidade(28L);
 		rodaLigaLeve.setValor(300.0);
 		rodaLigaLeve.setDescricao("Roda de liga leve original de fábrica da toyta para modelos do tipo hatch");
 
@@ -213,11 +225,13 @@ public class AutomanagerApplication implements CommandLineRunner {
 		trocaRodas.setDescricao("Troca das rodas do carro por novas");
 		trocaRodas.setNome("Troca de rodas");
 		trocaRodas.setValor(50.0);
+		trocaRodas.setCadastro(new Date());
 
 		Servico alinhamento = new Servico();
 		alinhamento.setDescricao("Alinhamento das rodas do carro");
 		alinhamento.setNome("Alinhamento de rodas");
 		alinhamento.setValor(50.0);
+		alinhamento.setCadastro(new Date());
 
 		empresa.getServicos().add(trocaRodas);
 		empresa.getServicos().add(alinhamento);
@@ -225,11 +239,11 @@ public class AutomanagerApplication implements CommandLineRunner {
 		Venda venda = new Venda();
 		venda.setCadastro(new Date());
 		venda.setCliente(cliente);
-		venda.getMercadorias().add(rodaLigaLeve);
+		venda.getItens().add(ItemVenda.de(rodaLigaLeve, 1));
 		venda.setIdentificacao("1234698745");
 		venda.setFuncionario(vendedor);
-		venda.getServicos().add(trocaRodas);
-		venda.getServicos().add(alinhamento);
+		venda.getItens().add(ItemVenda.de(trocaRodas, 1));
+		venda.getItens().add(ItemVenda.de(alinhamento, 1));
 		venda.setVeiculo(veiculo);
 		veiculo.getVendas().add(venda);
 
@@ -239,25 +253,189 @@ public class AutomanagerApplication implements CommandLineRunner {
 		balanceamento.setDescricao("Balanceamento das rodas do carro");
 		balanceamento.setNome("Balanceamento de rodas");
 		balanceamento.setValor(30.0);
+		balanceamento.setCadastro(new Date());
 
 		empresa.getServicos().add(balanceamento);
 
-		// A segunda venda reaproveita a roda e o alinhamento do catálogo: com o OneToMany
-		// original isso violava o UNIQUE da tabela de junção, e a base precisava duplicar os itens
+		// A segunda venda reaproveita a roda e o alinhamento do catálogo
 		Venda venda2 = new Venda();
 		venda2.setCadastro(new Date());
 		venda2.setCliente(cliente);
-		venda2.getMercadorias().add(rodaLigaLeve);
+		venda2.getItens().add(ItemVenda.de(rodaLigaLeve, 1));
 		venda2.setIdentificacao("1234698749");
 		venda2.setFuncionario(vendedor);
-		venda2.getServicos().add(balanceamento);
-		venda2.getServicos().add(alinhamento);
+		venda2.getItens().add(ItemVenda.de(balanceamento, 1));
+		venda2.getItens().add(ItemVenda.de(alinhamento, 1));
 		venda2.setVeiculo(veiculo);
 		veiculo.getVendas().add(venda2);
 
 		empresa.getVendas().add(venda2);
 
 		repositorioEmpresa.save(empresa);
+
+		// ATVV: o diretor (usuário 6) não pertence a uma loja, ele consulta todas
+		Usuario diretor = usuarioComLogin("Diretoria do grupo", PerfilUsuario.DIRETOR, "diretor");
+		diretor.getEmails().add(email("diretoria@autobots.com"));
+		repositorioUsuario.save(diretor);
+
+		semearVolkswagen();
+	}
+
+	/**
+	 * Segunda loja (ATVV), para as APIs terem mais de uma empresa e vendas em datas diferentes:
+	 *
+	 * <pre>
+	 * usuários 7 vendedor (vwvendedor), 8 cliente Mariana, 9 cliente Rafael
+	 * veículos 2 (Polo, da Mariana), 3 (T-Cross, do Rafael) e 4 (Amarok, do Rafael, nunca atendido)
+	 * mercadorias 2 pastilha, 3 óleo, 4 filtro (esgotado); serviços 4 revisão, 5 troca de óleo
+	 * vendas 3 (15/10/2026), 4 (10/11/2026) e 5 (28/11/2026)
+	 * </pre>
+	 */
+	private void semearVolkswagen() {
+		Empresa empresa = new Empresa();
+		empresa.setRazaoSocial("Auto Center Volkswagen ltda");
+		empresa.setNomeFantasia("VW Auto Center");
+		empresa.setCadastro(dia("2026-09-01", 9, 0));
+		empresa.setEndereco(endereco("São Paulo", "São Bernardo do Campo", "Centro", "Via Anchieta", "1500", "09823-000"));
+		empresa.getTelefones().add(telefone("011", "43215678"));
+
+		Usuario vendedor = usuarioComLogin("Lucas Andrade", PerfilUsuario.VENDEDOR, "vwvendedor");
+		vendedor.getEmails().add(email("lucas@vwautocenter.com"));
+		vendedor.getTelefones().add(telefone("011", "912345678"));
+		vendedor.getDocumentos().add(documento(TipoDocumento.CPF, "32165498700"));
+		vendedor.setEndereco(endereco("São Paulo", "São Bernardo do Campo", "Rudge Ramos", "Rua Tasman", "45", "09640-000"));
+
+		Usuario mariana = new Usuario();
+		mariana.setNome("Mariana Costa");
+		mariana.getPerfis().add(PerfilUsuario.CLIENTE);
+		mariana.getEmails().add(email("mariana@email.com"));
+		mariana.getTelefones().add(telefone("011", "988776655"));
+		mariana.getDocumentos().add(documento(TipoDocumento.CPF, "11122233344"));
+		mariana.getDocumentos().add(documento(TipoDocumento.CNH, "04567891234"));
+		mariana.setEndereco(endereco("São Paulo", "Santo André", "Jardim", "Rua das Figueiras", "300", "09080-300"));
+		Veiculo polo = veiculo(mariana, TipoVeiculo.HATCH, "polo", "VWB-2024");
+
+		Usuario rafael = new Usuario();
+		rafael.setNome("Rafael Souza");
+		rafael.setNomeSocial("Rafa");
+		rafael.getPerfis().add(PerfilUsuario.CLIENTE);
+		rafael.getTelefones().add(telefone("011", "977665544"));
+		rafael.getDocumentos().add(documento(TipoDocumento.CPF, "55566677788"));
+		rafael.setEndereco(endereco("São Paulo", "São Caetano do Sul", "Centro", "Rua Manoel Coelho", "600", "09510-101"));
+		Veiculo tCross = veiculo(rafael, TipoVeiculo.SUV, "t-cross", "VWC-3030");
+		veiculo(rafael, TipoVeiculo.PICKUP, "amarok", "VWD-4040");
+
+		empresa.getUsuarios().add(vendedor);
+		empresa.getUsuarios().add(mariana);
+		empresa.getUsuarios().add(rafael);
+
+		// Estoque já descontado das vendas abaixo: 40 - 1 pastilhas, 100 - 12 litros de óleo
+		Mercadoria pastilha = mercadoria("Pastilha de freio dianteira", "Jogo de pastilhas para Polo, Virtus e T-Cross",
+				180.0, 39L);
+		Mercadoria oleo = mercadoria("Óleo de motor 5W30 sintético 1 L", "Óleo sintético aprovado pela Volkswagen",
+				45.0, 88L);
+		Mercadoria filtro = mercadoria("Filtro de óleo", "Filtro de óleo para motores 1.0 TSI", 35.0, 0L);
+		empresa.getMercadorias().add(pastilha);
+		empresa.getMercadorias().add(oleo);
+		empresa.getMercadorias().add(filtro);
+
+		Servico revisao = servico("Revisão de 10.000 km", "Revisão do plano de manutenção da montadora", 350.0);
+		Servico trocaOleo = servico("Troca de óleo", "Troca do óleo e do filtro, com descarte correto", 60.0);
+		empresa.getServicos().add(revisao);
+		empresa.getServicos().add(trocaOleo);
+
+		// Na primeira venda o óleo custava 42: o item guarda o preço daquele dia
+		ItemVenda oleoMaisBarato = ItemVenda.de(oleo, 4);
+		oleoMaisBarato.setValorUnitario(42.0);
+		empresa.getVendas().add(venda("VW-2026-0001", dia("2026-10-15", 10, 30), mariana, vendedor, polo,
+				ItemVenda.de(revisao, 1), oleoMaisBarato));
+		empresa.getVendas().add(venda("VW-2026-0002", dia("2026-11-10", 14, 0), rafael, vendedor, tCross,
+				ItemVenda.de(pastilha, 1), ItemVenda.de(trocaOleo, 1), ItemVenda.de(oleo, 4)));
+		empresa.getVendas().add(venda("VW-2026-0003", dia("2026-11-28", 16, 45), mariana, vendedor, polo,
+				ItemVenda.de(trocaOleo, 1), ItemVenda.de(oleo, 4)));
+
+		repositorioEmpresa.save(empresa);
+	}
+
+	private static Date dia(String data, int hora, int minuto) {
+		return Date.from(LocalDate.parse(data).atTime(hora, minuto).atZone(VendaControle.FUSO).toInstant());
+	}
+
+	private static Endereco endereco(String estado, String cidade, String bairro, String rua, String numero,
+			String codigoPostal) {
+		Endereco endereco = new Endereco();
+		endereco.setEstado(estado);
+		endereco.setCidade(cidade);
+		endereco.setBairro(bairro);
+		endereco.setRua(rua);
+		endereco.setNumero(numero);
+		endereco.setCodigoPostal(codigoPostal);
+		return endereco;
+	}
+
+	private static Telefone telefone(String ddd, String numero) {
+		Telefone telefone = new Telefone();
+		telefone.setDdd(ddd);
+		telefone.setNumero(numero);
+		return telefone;
+	}
+
+	private static Email email(String endereco) {
+		Email email = new Email();
+		email.setEndereco(endereco);
+		return email;
+	}
+
+	private static Documento documento(TipoDocumento tipo, String numero) {
+		Documento documento = new Documento();
+		documento.setTipo(tipo);
+		documento.setNumero(numero);
+		documento.setDataEmissao(dia("2015-03-10", 0, 0));
+		return documento;
+	}
+
+	private static Veiculo veiculo(Usuario proprietario, TipoVeiculo tipo, String modelo, String placa) {
+		Veiculo veiculo = new Veiculo();
+		veiculo.setTipo(tipo);
+		veiculo.setModelo(modelo);
+		veiculo.setPlaca(placa);
+		veiculo.setProprietario(proprietario);
+		proprietario.getVeiculos().add(veiculo);
+		return veiculo;
+	}
+
+	private static Mercadoria mercadoria(String nome, String descricao, double valor, long quantidade) {
+		Mercadoria mercadoria = new Mercadoria();
+		mercadoria.setNome(nome);
+		mercadoria.setDescricao(descricao);
+		mercadoria.setValor(valor);
+		mercadoria.setQuantidade(quantidade);
+		mercadoria.setCadastro(dia("2026-09-01", 9, 0));
+		mercadoria.setFabricacao(dia("2026-03-01", 0, 0));
+		mercadoria.setValidade(dia("2029-06-30", 0, 0));
+		return mercadoria;
+	}
+
+	private static Servico servico(String nome, String descricao, double valor) {
+		Servico servico = new Servico();
+		servico.setNome(nome);
+		servico.setDescricao(descricao);
+		servico.setValor(valor);
+		servico.setCadastro(dia("2026-09-01", 9, 0));
+		return servico;
+	}
+
+	private static Venda venda(String identificacao, Date cadastro, Usuario cliente, Usuario funcionario,
+			Veiculo veiculo, ItemVenda... itens) {
+		Venda venda = new Venda();
+		venda.setIdentificacao(identificacao);
+		venda.setCadastro(cadastro);
+		venda.setCliente(cliente);
+		venda.setFuncionario(funcionario);
+		venda.setVeiculo(veiculo);
+		veiculo.getVendas().add(venda);
+		venda.getItens().addAll(List.of(itens));
+		return venda;
 	}
 
 	private Usuario usuarioComLogin(String nome, PerfilUsuario perfil, String nomeUsuario) {

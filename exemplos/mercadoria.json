@@ -1,0 +1,8 @@
+{
+  "nome": "Filtro de ar do motor",
+  "descricao": "Filtro de ar para motores 1.0 e 1.4 TSI",
+  "valor": 75.0,
+  "quantidade": 20,
+  "fabricacao": "2026-08-01",
+  "validade": "2031-08-01"
+}

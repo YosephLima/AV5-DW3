@@ -58,7 +58,7 @@ public class MercadoriaControle {
 				() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Empresa " + id + " não encontrada"));
 	}
 
-	@PreAuthorize(Perfis.FUNCIONARIOS)
+	@PreAuthorize(Perfis.FUNCIONARIOS_DIRETOR)
 	@GetMapping("/mercadorias/{id}")
 	public ResponseEntity<Mercadoria> obterMercadoria(@PathVariable long id) {
 		Mercadoria mercadoria = buscar(id);
@@ -66,7 +66,7 @@ public class MercadoriaControle {
 		return new ResponseEntity<>(mercadoria, HttpStatus.OK);
 	}
 
-	@PreAuthorize(Perfis.FUNCIONARIOS)
+	@PreAuthorize(Perfis.FUNCIONARIOS_DIRETOR)
 	@GetMapping("/mercadorias")
 	public ResponseEntity<CollectionModel<Mercadoria>> obterMercadorias() {
 		List<Mercadoria> mercadorias = repositorio.findAll();
@@ -76,7 +76,7 @@ public class MercadoriaControle {
 		return new ResponseEntity<>(colecao, HttpStatus.OK);
 	}
 
-	@PreAuthorize(Perfis.FUNCIONARIOS)
+	@PreAuthorize(Perfis.FUNCIONARIOS_DIRETOR)
 	@GetMapping("/empresas/{empresaId}/mercadorias")
 	public ResponseEntity<CollectionModel<Mercadoria>> obterMercadoriasDaEmpresa(@PathVariable long empresaId) {
 		Empresa empresa = buscarEmpresa(empresaId);
@@ -117,7 +117,7 @@ public class MercadoriaControle {
 	@DeleteMapping("/mercadorias/{id}")
 	public ResponseEntity<Void> excluirMercadoria(@PathVariable long id) {
 		Mercadoria mercadoria = buscar(id);
-		if (repositorioVenda.existsByMercadoriasId(id)) {
+		if (repositorioVenda.existsByItensMercadoriaId(id)) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT,
 					"Mercadoria " + id + " consta em vendas e não pode ser excluída");
 		}
@@ -136,7 +136,7 @@ public class MercadoriaControle {
 		return new ResponseEntity<>(HttpStatus.NO_CONTENT);
 	}
 
-	@PreAuthorize(Perfis.FUNCIONARIOS)
+	@PreAuthorize(Perfis.FUNCIONARIOS_DIRETOR)
 	@GetMapping("/usuarios/{usuarioId}/mercadorias")
 	public ResponseEntity<CollectionModel<Mercadoria>> obterMercadoriasDoFornecedor(@PathVariable long usuarioId) {
 		Usuario fornecedor = buscarUsuario(usuarioId);

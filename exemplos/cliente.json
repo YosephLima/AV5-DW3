@@ -1,0 +1,15 @@
+{
+  "nome": "Paulo Mendes",
+  "perfis": ["CLIENTE"],
+  "documentos": [{ "tipo": "CPF", "numero": "70080090011", "dataEmissao": "2018-04-02" }],
+  "telefones": [{ "ddd": "011", "numero": "977665544" }],
+  "emails": [{ "endereco": "paulo@email.com" }],
+  "endereco": {
+    "estado": "São Paulo",
+    "cidade": "São Bernardo do Campo",
+    "bairro": "Centro",
+    "rua": "Rua Marechal Deodoro",
+    "numero": "1200",
+    "codigoPostal": "09710-000"
+  }
+}

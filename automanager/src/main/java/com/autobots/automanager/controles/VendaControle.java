@@ -3,33 +3,43 @@ package com.autobots.automanager.controles;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.IanaLinkRelations;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
-import java.util.HashSet;
-import java.util.Set;
 
 import com.autobots.automanager.autorizacao.Perfis;
 import com.autobots.automanager.autorizacao.PoliticaAcesso;
 import com.autobots.automanager.entidades.Empresa;
+import com.autobots.automanager.entidades.ItemVenda;
 import com.autobots.automanager.entidades.Mercadoria;
 import com.autobots.automanager.entidades.Servico;
 import com.autobots.automanager.entidades.Usuario;
@@ -37,6 +47,7 @@ import com.autobots.automanager.entidades.Veiculo;
 import com.autobots.automanager.entidades.Venda;
 import com.autobots.automanager.enumeracoes.PerfilUsuario;
 import com.autobots.automanager.modelos.AdicionadorLinkVenda;
+import com.autobots.automanager.modelos.CadastroItemVenda;
 import com.autobots.automanager.modelos.CadastroVenda;
 import com.autobots.automanager.modelos.StringVerificadorNulo;
 import com.autobots.automanager.repositorios.RepositorioEmpresa;
@@ -46,6 +57,9 @@ import com.autobots.automanager.repositorios.RepositorioVenda;
 
 @RestController
 public class VendaControle {
+	// As datas do filtro de período são dias no horário de Brasília
+	public static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
+
 	@Autowired
 	private RepositorioVenda repositorio;
 	@Autowired
@@ -109,34 +123,106 @@ public class VendaControle {
 					.orElseThrow(() -> invalida("Veículo " + dados.getVeiculoId() + " não encontrado"));
 			venda.setVeiculo(veiculo);
 		}
-		if (dados.getMercadoriaIds() != null) {
-			Set<Mercadoria> mercadorias = new HashSet<>();
-			for (Long id : dados.getMercadoriaIds()) {
-				mercadorias.add(empresa.getMercadorias().stream().filter(m -> m.getId().equals(id)).findFirst()
-						.orElseThrow(() -> invalida("A mercadoria " + id + " não está no catálogo da empresa " + empresa.getId())));
-			}
-			venda.getMercadorias().clear();
-			venda.getMercadorias().addAll(mercadorias);
-		}
-		if (dados.getServicoIds() != null) {
-			Set<Servico> servicos = new HashSet<>();
-			for (Long id : dados.getServicoIds()) {
-				servicos.add(empresa.getServicos().stream().filter(s -> s.getId().equals(id)).findFirst()
-						.orElseThrow(() -> invalida("O serviço " + id + " não está no catálogo da empresa " + empresa.getId())));
-			}
-			venda.getServicos().clear();
-			venda.getServicos().addAll(servicos);
+		if (dados.getItens() != null) {
+			substituirItens(venda, itens(dados.getItens(), empresa));
 		}
 
 		if (venda.getIdentificacao() == null || venda.getCliente() == null || venda.getFuncionario() == null) {
 			throw invalida("identificacao, clienteId e funcionarioId são obrigatórios");
 		}
-		if (venda.getMercadorias().isEmpty() && venda.getServicos().isEmpty()) {
+		if (venda.getItens().isEmpty()) {
 			throw invalida("A venda precisa de ao menos uma mercadoria ou serviço");
 		}
 		if (venda.getVeiculo() != null && !venda.getVeiculo().getProprietario().equals(venda.getCliente())) {
 			throw invalida("O veículo " + venda.getVeiculo().getId() + " não pertence ao cliente da venda");
 		}
+	}
+
+	// Monta os itens a partir do catálogo da empresa, com o preço atual, que fica congelado no item
+	private List<ItemVenda> itens(List<CadastroItemVenda> dados, Empresa empresa) {
+		List<ItemVenda> itens = new ArrayList<>();
+		Set<Long> mercadorias = new HashSet<>();
+		Set<Long> servicos = new HashSet<>();
+		for (CadastroItemVenda dado : dados) {
+			if (dado == null || (dado.getMercadoriaId() == null) == (dado.getServicoId() == null)) {
+				throw invalida("Cada item precisa de mercadoriaId ou de servicoId, e só de um deles");
+			}
+			long quantidade = dado.getQuantidade() == null ? 1 : dado.getQuantidade();
+			if (quantidade < 1) {
+				throw invalida("A quantidade de cada item deve ser ao menos 1");
+			}
+			if (dado.getMercadoriaId() != null) {
+				Long id = dado.getMercadoriaId();
+				if (!mercadorias.add(id)) {
+					throw invalida("A mercadoria " + id + " aparece em mais de um item: use a quantidade");
+				}
+				Mercadoria mercadoria = empresa.getMercadorias().stream().filter(m -> m.getId().equals(id)).findFirst()
+						.orElseThrow(() -> invalida("A mercadoria " + id + " não está no catálogo da empresa " + empresa.getId()));
+				itens.add(ItemVenda.de(mercadoria, quantidade));
+			} else {
+				Long id = dado.getServicoId();
+				if (!servicos.add(id)) {
+					throw invalida("O serviço " + id + " aparece em mais de um item: use a quantidade");
+				}
+				Servico servico = empresa.getServicos().stream().filter(s -> s.getId().equals(id)).findFirst()
+						.orElseThrow(() -> invalida("O serviço " + id + " não está no catálogo da empresa " + empresa.getId()));
+				itens.add(ItemVenda.de(servico, quantidade));
+			}
+		}
+		return itens;
+	}
+
+	// Troca os itens da venda acertando o estoque: devolve o que ela tinha e retira o que passa
+	// a ter. Confere tudo antes de alterar, para uma falta de estoque não deixar nada pela metade
+	private void substituirItens(Venda venda, List<ItemVenda> novos) {
+		Map<Mercadoria, Long> devolvido = new HashMap<>();
+		for (ItemVenda item : venda.getItens()) {
+			if (item.getMercadoria() != null) {
+				devolvido.merge(item.getMercadoria(), item.getQuantidade(), Long::sum);
+			}
+		}
+		for (ItemVenda item : novos) {
+			Mercadoria mercadoria = item.getMercadoria();
+			if (mercadoria != null) {
+				long disponivel = mercadoria.getQuantidade() + devolvido.getOrDefault(mercadoria, 0L);
+				if (item.getQuantidade() > disponivel) {
+					throw new ResponseStatusException(HttpStatus.CONFLICT, "Estoque insuficiente da mercadoria "
+							+ mercadoria.getId() + ": " + disponivel + " disponíveis, " + item.getQuantidade() + " pedidas");
+				}
+			}
+		}
+		devolverEstoque(venda);
+		for (ItemVenda item : novos) {
+			if (item.getMercadoria() != null) {
+				Mercadoria mercadoria = item.getMercadoria();
+				mercadoria.setQuantidade(mercadoria.getQuantidade() - item.getQuantidade());
+			}
+		}
+		venda.getItens().clear();
+		venda.getItens().addAll(novos);
+	}
+
+	private void devolverEstoque(Venda venda) {
+		for (ItemVenda item : venda.getItens()) {
+			if (item.getMercadoria() != null) {
+				Mercadoria mercadoria = item.getMercadoria();
+				mercadoria.setQuantidade(mercadoria.getQuantidade() + item.getQuantidade());
+			}
+		}
+	}
+
+	// Vendas cadastradas entre o início do dia "inicio" e o fim do dia "fim" (os dois opcionais)
+	private static List<Venda> noPeriodo(Collection<Venda> vendas, LocalDate inicio, LocalDate fim) {
+		if (inicio != null && fim != null && inicio.isAfter(fim)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Período inválido: inicio é depois de fim");
+		}
+		Date de = inicio == null ? null : Date.from(inicio.atStartOfDay(FUSO).toInstant());
+		Date ate = fim == null ? null : Date.from(fim.plusDays(1).atStartOfDay(FUSO).toInstant());
+		return vendas.stream()
+				.filter(venda -> de == null || !venda.getCadastro().before(de))
+				.filter(venda -> ate == null || venda.getCadastro().before(ate))
+				.sorted(Comparator.comparing(Venda::getCadastro).thenComparing(Venda::getId))
+				.collect(Collectors.toList());
 	}
 
 	@PreAuthorize("@acesso.podeLerVenda(#id)")
@@ -158,14 +244,17 @@ public class VendaControle {
 		return new ResponseEntity<>(colecao, HttpStatus.OK);
 	}
 
-	@PreAuthorize(Perfis.FUNCIONARIOS)
+	// Filtro opcional de período: ?inicio=2026-11-01&fim=2026-11-30 (dias inclusivos)
+	@PreAuthorize(Perfis.FUNCIONARIOS_DIRETOR)
 	@GetMapping("/empresas/{empresaId}/vendas")
-	public ResponseEntity<CollectionModel<Venda>> obterVendasDaEmpresa(@PathVariable long empresaId) {
+	public ResponseEntity<CollectionModel<Venda>> obterVendasDaEmpresa(@PathVariable long empresaId,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim) {
 		Empresa empresa = buscarEmpresa(empresaId);
-		List<Venda> vendas = legiveis(empresa.getVendas());
+		List<Venda> vendas = legiveis(noPeriodo(empresa.getVendas(), inicio, fim));
 		adicionadorLink.adicionarLink(vendas);
 		CollectionModel<Venda> colecao = CollectionModel.of(vendas,
-				linkTo(methodOn(VendaControle.class).obterVendasDaEmpresa(empresaId)).withSelfRel(),
+				linkTo(methodOn(VendaControle.class).obterVendasDaEmpresa(empresaId, inicio, fim)).withSelfRel(),
 				linkTo(methodOn(EmpresaControle.class).obterEmpresa(empresaId)).withRel(IanaLinkRelations.UP));
 		return new ResponseEntity<>(colecao, HttpStatus.OK);
 	}
@@ -199,6 +288,7 @@ public class VendaControle {
 	}
 
 	@PreAuthorize(Perfis.FUNCIONARIOS + " and @acesso.podeCadastrarVenda(#dados)")
+	@Transactional
 	@PostMapping("/empresas/{empresaId}/vendas")
 	public ResponseEntity<Venda> cadastrarVenda(@PathVariable long empresaId, @RequestBody CadastroVenda dados) {
 		Empresa empresa = buscarEmpresa(empresaId);
@@ -216,6 +306,7 @@ public class VendaControle {
 	}
 
 	@PreAuthorize(Perfis.ADMINISTRADOR_GERENTE)
+	@Transactional
 	@PutMapping("/vendas/{id}")
 	public ResponseEntity<Venda> atualizarVenda(@PathVariable long id, @RequestBody CadastroVenda dados) {
 		Venda venda = buscar(id);
@@ -228,9 +319,12 @@ public class VendaControle {
 	}
 
 	@PreAuthorize(Perfis.ADMINISTRADOR_GERENTE)
+	@Transactional
 	@DeleteMapping("/vendas/{id}")
 	public ResponseEntity<Void> excluirVenda(@PathVariable long id) {
 		Venda venda = buscar(id);
+		// Excluir a venda a desfaz: as mercadorias voltam para o estoque
+		devolverEstoque(venda);
 		if (venda.getVeiculo() != null) {
 			venda.getVeiculo().getVendas().remove(venda);
 		}

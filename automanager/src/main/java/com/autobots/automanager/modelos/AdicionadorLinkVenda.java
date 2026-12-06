@@ -9,11 +9,12 @@ import org.springframework.hateoas.Link;
 import org.springframework.stereotype.Component;
 
 import com.autobots.automanager.controles.EmpresaControle;
+import com.autobots.automanager.controles.MercadoriaControle;
+import com.autobots.automanager.controles.ServicoControle;
 import com.autobots.automanager.controles.UsuarioControle;
 import com.autobots.automanager.controles.VeiculoControle;
 import com.autobots.automanager.controles.VendaControle;
-import com.autobots.automanager.entidades.Mercadoria;
-import com.autobots.automanager.entidades.Servico;
+import com.autobots.automanager.entidades.ItemVenda;
 import com.autobots.automanager.entidades.Venda;
 import com.autobots.automanager.repositorios.RepositorioEmpresa;
 
@@ -21,11 +22,6 @@ import com.autobots.automanager.repositorios.RepositorioEmpresa;
 public class AdicionadorLinkVenda extends AdicionadorLinkBase<Venda> {
 	@Autowired
 	private RepositorioEmpresa repositorioEmpresa;
-	@Autowired
-	private AdicionadorLinkMercadoria adicionadorMercadoria;
-	@Autowired
-	private AdicionadorLinkServico adicionadorServico;
-
 	@Override
 	protected void adicionarLinksProprios(Venda venda) {
 		long id = venda.getId();
@@ -37,13 +33,15 @@ public class AdicionadorLinkVenda extends AdicionadorLinkBase<Venda> {
 		if (venda.getVeiculo() != null) {
 			venda.add(linkTo(methodOn(VeiculoControle.class).obterVeiculo(venda.getVeiculo().getId())).withRel("veiculo"));
 		}
-		// Itens do catálogo pertencem à mesma empresa da venda
-		Link empresa = localizarDono(venda);
-		for (Mercadoria mercadoria : venda.getMercadorias()) {
-			adicionadorMercadoria.adicionarLink(mercadoria, empresa);
-		}
-		for (Servico servico : venda.getServicos()) {
-			adicionadorServico.adicionarLink(servico, empresa);
+		// Cada item aponta para a mercadoria ou o serviço do catálogo de onde saiu
+		for (ItemVenda item : venda.getItens()) {
+			if (item.getMercadoria() != null) {
+				item.add(linkTo(methodOn(MercadoriaControle.class).obterMercadoria(item.getMercadoria().getId()))
+						.withRel("mercadoria"));
+			} else {
+				item.add(linkTo(methodOn(ServicoControle.class).obterServico(item.getServico().getId()))
+						.withRel("servico"));
+			}
 		}
 	}
 

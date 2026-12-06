@@ -45,7 +45,7 @@ public class EmpresaControle {
 				() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Empresa " + id + " não encontrada"));
 	}
 
-	@PreAuthorize(Perfis.FUNCIONARIOS)
+	@PreAuthorize(Perfis.FUNCIONARIOS_DIRETOR)
 	@GetMapping("/empresas/{id}")
 	public ResponseEntity<Empresa> obterEmpresa(@PathVariable long id) {
 		Empresa empresa = buscar(id);
@@ -53,7 +53,7 @@ public class EmpresaControle {
 		return new ResponseEntity<>(empresa, HttpStatus.OK);
 	}
 
-	@PreAuthorize(Perfis.FUNCIONARIOS)
+	@PreAuthorize(Perfis.FUNCIONARIOS_DIRETOR)
 	@GetMapping("/empresas")
 	public ResponseEntity<CollectionModel<Empresa>> obterEmpresas() {
 		List<Empresa> empresas = repositorio.findAll();

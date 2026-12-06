@@ -16,11 +16,15 @@ concurrency:
 
 jobs:
   testes:
-    name: Build e testes
+    name: Build e testes (${{ matrix.projeto }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        projeto: [automanager, microsservicos]
     defaults:
       run:
-        working-directory: automanager
+        working-directory: ${{ matrix.projeto }}
     steps:
       - name: Checkout do código
         uses: actions/checkout@v4
@@ -31,7 +35,7 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-          cache-dependency-path: automanager/pom.xml
+          cache-dependency-path: ${{ matrix.projeto }}/**/pom.xml
 
       - name: Compilar e rodar os testes
         run: ./mvnw -B -ntp verify
@@ -40,42 +44,43 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: relatorios-testes
-          path: automanager/target/surefire-reports/
+          name: relatorios-testes-${{ matrix.projeto }}
+          path: ${{ matrix.projeto }}/**/target/surefire-reports/
           retention-days: 7
 
   docker:
-    name: Imagem Docker e roteiro de verificação
+    name: Imagens Docker e roteiros de verificação
     needs: testes
     runs-on: ubuntu-latest
     steps:
       - name: Checkout do código
         uses: actions/checkout@v4
 
-      - name: Construir a imagem (sem publicar)
-        run: docker build -t automanager:ci automanager
+      # Volumes novos a cada execução: o PostgreSQL começa vazio (o seed roda) e a chave RS256 é criada agora.
+      # As imagens são só construídas e usadas aqui, sem publicar em registro nenhum
+      - name: Construir as imagens e subir o PostgreSQL, o automanager e os 5 microsserviços
+        run: docker compose up -d --build --wait
 
-      # Segredo aleatório a cada execução: o container é descartado no fim do job
-      - name: Subir o container
+      - name: Esperar os microsserviços responderem
         run: |
-          docker run -d --name automanager -p 8080:8080 \
-            -e JWT_SECRET="$(openssl rand -base64 64 | tr -d '\n')" automanager:ci
-
-      - name: Esperar a API responder
-        run: |
-          for tentativa in $(seq 1 60); do
-            if curl -s -o /dev/null -X POST http://localhost:8080/login; then
-              echo "API no ar"
-              exit 0
-            fi
-            sleep 2
+          for porta in 8081 8082 8083 8084 8085; do
+            for tentativa in $(seq 1 60); do
+              curl -s -o /dev/null "http://localhost:$porta/" && break
+              if [ "$tentativa" -eq 60 ]; then
+                echo "O serviço da porta $porta não subiu em 2 minutos"
+                exit 1
+              fi
+              sleep 2
+            done
           done
-          echo "A API não subiu em 2 minutos"
-          exit 1
+          echo "Todos os serviços no ar"
 
-      - name: Rodar o roteiro de verificação contra o container
+      - name: Roteiro do automanager
         run: ./testes/roteiro.sh
 
-      - name: Logs do container
+      - name: Roteiro dos microsserviços
+        run: ./testes/microsservicos.sh
+
+      - name: Logs dos containers
         if: failure()
-        run: docker logs automanager
+        run: docker compose logs

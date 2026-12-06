@@ -1,6 +1,7 @@
 package com.autobots.automanager.controles;
 
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.stream.Collectors;
 
 import javax.servlet.http.HttpServletRequest;
@@ -15,8 +16,9 @@ import org.springframework.transaction.TransactionSystemException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-// Converte exceções de validação e de banco em respostas 400/409. O sendError reaproveita o
+// Converte exceções de validação, de parâmetros e de banco em respostas 400/409. O sendError reaproveita o
 // corpo de erro padrão do Spring Boot, o mesmo das ResponseStatusException dos controles.
 @RestControllerAdvice
 public class TratadorErros {
@@ -58,6 +60,14 @@ public class TratadorErros {
 	public void tratar(HttpMessageNotReadableException excecao, HttpServletResponse resposta) throws IOException {
 		resposta.sendError(HttpStatus.BAD_REQUEST.value(),
 				"Corpo da requisição inválido: verifique o JSON, os valores de enum e, em credenciais, o campo tipo (usuario-senha ou codigo-barra)");
+	}
+
+	// Parâmetro de URL com tipo errado, como uma data fora do formato aaaa-mm-dd no filtro de período
+	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
+	public void tratar(MethodArgumentTypeMismatchException excecao, HttpServletResponse resposta) throws IOException {
+		String formato = LocalDate.class.equals(excecao.getRequiredType()) ? ": use datas no formato aaaa-mm-dd" : "";
+		resposta.sendError(HttpStatus.BAD_REQUEST.value(),
+				"Valor inválido para o parâmetro " + excecao.getName() + formato);
 	}
 
 	// Restrição do banco (ex.: identificação de venda, número de documento ou nome de usuário repetido)

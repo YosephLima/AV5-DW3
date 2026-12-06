@@ -3,6 +3,7 @@ package com.autobots.automanager.controles;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
@@ -52,7 +53,7 @@ public class ServicoControle {
 				() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Empresa " + id + " não encontrada"));
 	}
 
-	@PreAuthorize(Perfis.FUNCIONARIOS)
+	@PreAuthorize(Perfis.FUNCIONARIOS_DIRETOR)
 	@GetMapping("/servicos/{id}")
 	public ResponseEntity<Servico> obterServico(@PathVariable long id) {
 		Servico servico = buscar(id);
@@ -60,7 +61,7 @@ public class ServicoControle {
 		return new ResponseEntity<>(servico, HttpStatus.OK);
 	}
 
-	@PreAuthorize(Perfis.FUNCIONARIOS)
+	@PreAuthorize(Perfis.FUNCIONARIOS_DIRETOR)
 	@GetMapping("/servicos")
 	public ResponseEntity<CollectionModel<Servico>> obterServicos() {
 		List<Servico> servicos = repositorio.findAll();
@@ -70,7 +71,7 @@ public class ServicoControle {
 		return new ResponseEntity<>(colecao, HttpStatus.OK);
 	}
 
-	@PreAuthorize(Perfis.FUNCIONARIOS)
+	@PreAuthorize(Perfis.FUNCIONARIOS_DIRETOR)
 	@GetMapping("/empresas/{empresaId}/servicos")
 	public ResponseEntity<CollectionModel<Servico>> obterServicosDaEmpresa(@PathVariable long empresaId) {
 		Empresa empresa = buscarEmpresa(empresaId);
@@ -89,6 +90,7 @@ public class ServicoControle {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "O id é gerado pelo sistema e não deve ser enviado no cadastro");
 		}
 		Empresa empresa = buscarEmpresa(empresaId);
+		servico.setCadastro(new Date());
 		Servico salvo = repositorio.save(servico);
 		empresa.getServicos().add(salvo);
 		repositorioEmpresa.save(empresa);
@@ -110,7 +112,7 @@ public class ServicoControle {
 	@DeleteMapping("/servicos/{id}")
 	public ResponseEntity<Void> excluirServico(@PathVariable long id) {
 		Servico servico = buscar(id);
-		if (repositorioVenda.existsByServicosId(id)) {
+		if (repositorioVenda.existsByItensServicoId(id)) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT,
 					"Serviço " + id + " consta em vendas e não pode ser excluído");
 		}

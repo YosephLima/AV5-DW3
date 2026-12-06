@@ -1,0 +1,7 @@
+{
+  "identificacao": "VW-2026-0005",
+  "clienteId": 8,
+  "funcionarioId": 7,
+  "veiculoId": 2,
+  "itens": [{ "mercadoriaId": 4, "quantidade": 1 }]
+}

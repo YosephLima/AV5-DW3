@@ -35,7 +35,7 @@ public class AdicionadorLinkEmpresa extends AdicionadorLinkBase<Empresa> {
 		empresa.add(linkTo(methodOn(UsuarioControle.class).obterUsuariosDaEmpresa(id)).withRel("usuarios"));
 		empresa.add(linkTo(methodOn(MercadoriaControle.class).obterMercadoriasDaEmpresa(id)).withRel("mercadorias"));
 		empresa.add(linkTo(methodOn(ServicoControle.class).obterServicosDaEmpresa(id)).withRel("servicos"));
-		empresa.add(linkTo(methodOn(VendaControle.class).obterVendasDaEmpresa(id)).withRel("vendas"));
+		empresa.add(linkTo(methodOn(VendaControle.class).obterVendasDaEmpresa(id, null, null)).withRel("vendas"));
 		empresa.add(linkTo(methodOn(TelefoneControle.class).cadastrarTelefoneEmpresa(id, null)).withRel("cadastrar-telefone"));
 
 		Link dono = linkTo(methodOn(EmpresaControle.class).obterEmpresa(id)).withRel(IanaLinkRelations.UP);

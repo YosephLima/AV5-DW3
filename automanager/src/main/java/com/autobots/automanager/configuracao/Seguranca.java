@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.method.configuration.EnableGlobalMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -18,6 +19,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.autobots.automanager.adaptadores.UserDetailsServiceImpl;
+import com.autobots.automanager.controles.ChaveControle;
 import com.autobots.automanager.filtros.Autenticador;
 import com.autobots.automanager.filtros.Autorizador;
 import com.autobots.automanager.jwt.ProvedorJwt;
@@ -25,7 +27,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * Toda rota exige um JWT válido, exceto o POST /login (atendido pelo filtro Autenticador antes
- * desta checagem) e a página de erro. Quais perfis podem usar cada rota fica nos @PreAuthorize
+ * desta checagem), a chave pública dos tokens e a página de erro. Quais perfis podem usar cada rota fica nos @PreAuthorize
  * dos controles, com as regras da Tabela 1 em autorizacao/PoliticaAcesso.
  */
 @Configuration
@@ -51,7 +53,10 @@ public class Seguranca extends WebSecurityConfigurerAdapter {
 		http.sessionManagement().sessionCreationPolicy(SessionCreationPolicy.STATELESS);
 		http.exceptionHandling().authenticationEntryPoint(respostas).accessDeniedHandler(respostas);
 		// As mensagens de erro dos controles (sendError) são montadas na rota /error
-		http.authorizeRequests().antMatchers("/error").permitAll().anyRequest().authenticated();
+		// A chave pública dos tokens é aberta: os microsserviços a buscam para conferir as assinaturas
+		http.authorizeRequests().antMatchers("/error").permitAll()
+				.antMatchers(HttpMethod.GET, ChaveControle.CAMINHO).permitAll()
+				.anyRequest().authenticated();
 
 		http.addFilter(new Autenticador(authenticationManager(), provedorJwt, servico, mapeador));
 		http.addFilter(new Autorizador(authenticationManager(), provedorJwt, servico));

@@ -32,6 +32,8 @@ import com.autobots.automanager.repositorios.RepositorioVenda;
  * <li>VENDEDOR: CRUD de usuários CLIENTE; lê serviços e mercadorias; cria as vendas em que ele é o
  * funcionário e lê essas vendas.</li>
  * <li>CLIENTE: lê o próprio cadastro e as vendas em que foi o cliente.</li>
+ * <li>DIRETOR (ATVV): lê empresas, usuários, veículos, catálogo e vendas de todas as lojas, sem
+ * alterar nada. É o perfil de quem consome os microsserviços.</li>
  * </ul>
  *
  * Gerenciar um usuário vale também para os dados dele (telefones, documentos, emails, endereço,
@@ -76,6 +78,11 @@ public class PoliticaAcesso {
 		return tem(PerfilUsuario.ADMINISTRADOR);
 	}
 
+	// Quem lê qualquer registro: o administrador e o diretor (este só lê)
+	private boolean leGeral() {
+		return ehAdministrador() || tem(PerfilUsuario.DIRETOR);
+	}
+
 	private boolean ehProprio(Usuario usuario) {
 		return atual().map(eu -> eu.getId().equals(usuario.getId())).orElse(false);
 	}
@@ -114,11 +121,11 @@ public class PoliticaAcesso {
 
 	// Todo usuário lê o próprio cadastro
 	public boolean podeLer(Usuario usuario) {
-		return ehProprio(usuario) || podeGerenciar(usuario);
+		return ehProprio(usuario) || tem(PerfilUsuario.DIRETOR) || podeGerenciar(usuario);
 	}
 
 	public boolean podeLerUsuario(long id) {
-		return repositorioUsuario.findById(id).map(this::podeLer).orElse(ehAdministrador());
+		return repositorioUsuario.findById(id).map(this::podeLer).orElse(leGeral());
 	}
 
 	public boolean podeGerenciarUsuario(long id) {
@@ -137,9 +144,10 @@ public class PoliticaAcesso {
 	// ------------------------------------------------------------ dados embutidos do usuário ou da empresa
 
 	// Telefone e endereço podem ser da empresa: só o administrador altera a empresa, e quem
-	// trabalha nela (administrador, gerente e vendedor) a consulta
+	// trabalha nela (administrador, gerente e vendedor) e o diretor a consultam
 	private boolean podeLerEmpresa() {
-		return tem(PerfilUsuario.ADMINISTRADOR) || tem(PerfilUsuario.GERENTE) || tem(PerfilUsuario.VENDEDOR);
+		return tem(PerfilUsuario.ADMINISTRADOR) || tem(PerfilUsuario.GERENTE) || tem(PerfilUsuario.VENDEDOR)
+				|| tem(PerfilUsuario.DIRETOR);
 	}
 
 	private boolean regraDoDono(Optional<Usuario> usuario, Optional<Empresa> empresa, boolean leitura) {
@@ -195,11 +203,11 @@ public class PoliticaAcesso {
 	// ------------------------------------------------------------ veículos (seguem o proprietário)
 
 	public boolean podeLer(Veiculo veiculo) {
-		return veiculo.getProprietario() == null ? ehAdministrador() : podeLer(veiculo.getProprietario());
+		return veiculo.getProprietario() == null ? leGeral() : podeLer(veiculo.getProprietario());
 	}
 
 	public boolean podeLerVeiculo(long id) {
-		return repositorioVeiculo.findById(id).map(this::podeLer).orElse(ehAdministrador());
+		return repositorioVeiculo.findById(id).map(this::podeLer).orElse(leGeral());
 	}
 
 	public boolean podeGerenciarVeiculo(long id) {
@@ -215,7 +223,7 @@ public class PoliticaAcesso {
 	}
 
 	public boolean podeLer(Venda venda) {
-		if (vendaGlobal()) {
+		if (vendaGlobal() || tem(PerfilUsuario.DIRETOR)) {
 			return true;
 		}
 		if (tem(PerfilUsuario.VENDEDOR) && venda.getFuncionario() != null && ehProprio(venda.getFuncionario())) {
@@ -225,7 +233,7 @@ public class PoliticaAcesso {
 	}
 
 	public boolean podeLerVenda(long id) {
-		return repositorioVenda.findById(id).map(this::podeLer).orElse(vendaGlobal());
+		return repositorioVenda.findById(id).map(this::podeLer).orElse(vendaGlobal() || tem(PerfilUsuario.DIRETOR));
 	}
 
 	// O vendedor só registra vendas feitas por ele mesmo

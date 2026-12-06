@@ -1,0 +1,12 @@
+package com.autobots.microsservicos.catalogo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+// O scan inclui com.autobots.microsservicos.comum: segurança, cliente HTTP e tratamento de erros
+@SpringBootApplication(scanBasePackages = "com.autobots.microsservicos")
+public class CatalogoApplication {
+	public static void main(String[] args) {
+		SpringApplication.run(CatalogoApplication.class, args);
+	}
+}

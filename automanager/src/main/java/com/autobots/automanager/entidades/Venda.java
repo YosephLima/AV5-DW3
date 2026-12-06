@@ -1,14 +1,16 @@
 package com.autobots.automanager.entidades;
 
+import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.List;
 
 import javax.persistence.CascadeType;
 import javax.persistence.Column;
 import javax.persistence.Entity;
-import javax.persistence.ManyToMany;
+import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
+import javax.persistence.OneToMany;
+import javax.persistence.OrderBy;
 
 import org.springframework.hateoas.server.core.Relation;
 
@@ -33,25 +35,18 @@ public class Venda extends EntidadeBase<Venda> {
 	@JsonIgnore
 	@ManyToOne(optional = false, cascade = { CascadeType.PERSIST, CascadeType.MERGE })
 	private Usuario funcionario;
-	// ManyToMany: a mesma mercadoria ou serviço do catálogo pode aparecer em várias vendas.
-	// Com o OneToMany original, a tabela de junção tinha UNIQUE na coluna do item.
-	@ManyToMany(cascade = { CascadeType.PERSIST, CascadeType.MERGE })
-	private Set<Mercadoria> mercadorias = new HashSet<>();
-	@ManyToMany(cascade = { CascadeType.PERSIST, CascadeType.MERGE })
-	private Set<Servico> servicos = new HashSet<>();
+	// Itens com quantidade e preço congelados na venda (ATVV). Substituem as listas de
+	// mercadorias e serviços do diagrama, que só guardavam a referência ao catálogo
+	@OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
+	@JoinColumn(name = "venda_id")
+	@OrderBy("id")
+	private List<ItemVenda> itens = new ArrayList<>();
 	// ManyToOne: um veículo tem várias vendas (o OneToOne original contradizia Veiculo.vendas)
 	@JsonIgnore
 	@ManyToOne(cascade = { CascadeType.PERSIST, CascadeType.MERGE })
 	private Veiculo veiculo;
 
 	public double getValorTotal() {
-		double total = 0;
-		for (Mercadoria mercadoria : mercadorias) {
-			total += mercadoria.getValor();
-		}
-		for (Servico servico : servicos) {
-			total += servico.getValor();
-		}
-		return total;
+		return itens.stream().mapToDouble(ItemVenda::getValorTotal).sum();
 	}
 }
